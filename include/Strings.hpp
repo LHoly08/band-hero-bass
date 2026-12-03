@@ -48,26 +48,37 @@ private:
 template <std::uint8_t Num>
 concept StringIndex = Num < 4;
 
-template <::gpio_num_t PIN, std::uint8_t N>
+template <::gpio_num_t PIN, std::uint8_t N, std::uint8_t Count>
   requires StringIndex<N>
-class String {
+class String final {
 public:
   explicit String(const bh::FretValues &fretValues) noexcept;
   inline ~String() noexcept = default;
 
-  inline void check(std::uint32_t &note) const noexcept {
-
-    int adcRead{};
+  inline void read() noexcept {
+    int adcRead;
     if (::adc_oneshot_read(m_adc, ::ADC_CHANNEL_0, &adcRead) != ESP_OK) {
       return;
     }
 
-    std::uint16_t val = std::saturating_cast<std::uint16_t>(adcRead);
-    for (std::uint8_t i{}; i < m_fretValues.size(); ++i) {
-      const auto &fretVal = m_fretValues[i];
-      if (fretVal - threshold <= val && val <= fretVal + threshold) {
-        note |= i << (2 + (N * 5));
-        break;
+    m_reads[m_it++] = std::saturating_cast<std::uint16_t>(adcRead);
+    if (m_it >= Count) {
+      m_it = 0;
+      m_average = std::accumulate(m_reads, m_reads + Count, 0) / Count;
+    }
+  }
+
+  inline void check(std::uint32_t &note) const noexcept {
+
+    constexpr std::uint8_t shift = 2 + N * 5;
+    note &= ~(std::uint32_t{0x1F} << shift);
+
+    for (auto [i, fretVal] : std::ranges::views::enumerate(m_fretValues) |
+                                 std::ranges::views::as_const) {
+      if (fretVal - threshold <= m_average &&
+          m_average <= fretVal + threshold) {
+        note |= static_cast<std::uint32_t>(i) << shift;
+        return;
       }
     }
   }
@@ -75,11 +86,16 @@ public:
 private:
   const std::array<std::uint16_t, 24> &m_fretValues;
   ::adc_oneshot_unit_handle_t m_adc{ADC::instance().handle()};
+
+  std::uint16_t m_reads[Count];
+  std::uint16_t m_average{};
+  std::uint8_t m_it{};
 };
 
-template <::gpio_num_t PIN, std::uint8_t N>
+template <::gpio_num_t PIN, std::uint8_t N, std::uint8_t Count>
   requires StringIndex<N>
-String<PIN, N>::String(const std::array<std::uint16_t, 24> &fretValues) noexcept
+String<PIN, N, Count>::String(
+    const std::array<std::uint16_t, 24> &fretValues) noexcept
     : m_fretValues(fretValues) {
 
   ::gpio_config_t cfg;
@@ -93,7 +109,7 @@ String<PIN, N>::String(const std::array<std::uint16_t, 24> &fretValues) noexcept
   ::gpio_config(&cfg);
 }
 
-inline auto StringsClass() {
+template <std::uint8_t Count> inline auto StringsClass() {
   class Strings;
 
   consteval {
@@ -107,9 +123,9 @@ inline auto StringsClass() {
       constexpr gpio_num_t gpio = GPIOS[i];
       std::string name = "string";
       name.push_back(static_cast<char>('1' + i));
-      members.push_back(
-          std::meta::data_member_spec(^^String<gpio, i>, {
-                                                             .name = name}));
+      members.push_back(std::meta::data_member_spec(^^String<gpio, i, Count>,
+                                                    {
+                                                        .name = name}));
     }
     std::meta::define_aggregate(^^Strings, members);
   }
@@ -132,6 +148,17 @@ inline auto StringsClass() {
     explicit StringMethod(const bh::FretValues &fretValues) noexcept
         : Strings(makeStrings(fretValues)) {}
 
+    inline void read() noexcept {
+      for (std::uint8_t i{}; i < Count; ++i) {
+        template for (constexpr auto member : std::define_static_array(
+                          std::meta::nonstatic_data_members_of(
+                              ^^Strings,
+                              std::meta::access_context::current()))) {
+          this->[:member:].read();
+        }
+      }
+    }
+
     inline void play(std::uint32_t &val) noexcept {
       template for (constexpr auto member : std::define_static_array(
                         std::meta::nonstatic_data_members_of(
@@ -145,7 +172,9 @@ inline auto StringsClass() {
   return std::type_identity<StringMethod>{};
 }
 
-using StringMembers = decltype(StringsClass())::type;
+template <std::uint8_t Count = 1>
+  requires(Count > 0)
+using StringMembers = decltype(StringsClass<Count>())::type;
 
 } // namespace bh
 

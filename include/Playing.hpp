@@ -55,7 +55,7 @@ private:
   NeededReferences<S> m_references;
   std::uint32_t m_note{};
 
-  bh::StringMembers m_strings;
+  bh::StringMembers > m_strings;
 };
 
 template <bh::State S>
@@ -126,6 +126,7 @@ inline void Play<S>::loop() noexcept {
 
     std::uint32_t val = m_note;
 
+    m_strings.read();
     m_strings.play(val);
 
     if (val == m_note) {
