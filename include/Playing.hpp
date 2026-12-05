@@ -43,9 +43,10 @@ template <bh::State S>
 class Play {
 public:
   explicit Play(NeededReferences<S> neededReferences,
-                const bh::FretValues &fretValues) noexcept;
+                const bh::FretValues &fretValues) noexcept
+      pre(instance == nullptr) post(instance == this);
 
-  ~Play() noexcept;
+  ~Play() noexcept pre(instance == this);
 
   inline void loop() noexcept;
 
@@ -55,7 +56,7 @@ private:
   NeededReferences<S> m_references;
   std::uint32_t m_note{};
 
-  bh::StringMembers > m_strings;
+  bh::StringMembers<> m_strings;
 };
 
 template <bh::State S>
@@ -124,7 +125,7 @@ inline void Play<S>::loop() noexcept {
       m_references.peerConfig.poll(true);
     }
 
-    std::uint32_t val = m_note;
+    std::uint32_t val{};
 
     m_strings.read();
     m_strings.play(val);

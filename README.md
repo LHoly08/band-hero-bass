@@ -3,7 +3,7 @@
 ESP-IDF bass-controller firmware in development, with ESP-NOW hub and
 binary serial playing modes. Requires CMake 3.31 or newer and a toolchain with
 C++26 library support, including `std::saturating_cast`, and compiler support
-for `-freflection` and `<meta>`.
+for reflection (`-freflection`, `<meta>`) and contracts (`-fcontracts`).
 
 ## Build and flash
 
@@ -20,6 +20,10 @@ Replace `001122334455` with the hub's Wi-Fi station MAC address: exactly
 12 hexadecimal digits, without colons. CMake remembers it for subsequent
 builds. The default `000000000000` is a placeholder. Configure the flash size
 and primary console for your board with `idf.py menuconfig`.
+
+C++ contracts use `enforce` by default. To compile out the checks, run
+`idf.py -DBH_CONTRACT_SEMANTIC=ignore build`. CMake remembers the setting
+for that build directory. Use `-DBH_CONTRACT_SEMANTIC=enforce` to restore checks.
 
 Flash and monitor using your board's actual serial port:
 
@@ -69,16 +73,19 @@ Bluetooth is not implemented.
 `include/Strings.hpp` generates four string members for GPIO1–GPIO4 using
 C++26 reflection. Fret lookup uses a shared 24-entry table and a tolerance of
 100 ADC counts, taking the first match. The table in `main/main.cpp` is currently
-zero-initialized and needs measured fret values. Every string currently reads
-ADC1 channel 0, and ADC channel configuration is missing; independent string
-sampling remains unfinished.
+zero-initialized and needs measured fret values. The firmware configures the string GPIOs as digital inputs,
+but every string reads ADC1 channel 0. Independent fret detection still needs
+per-string ADC channel configuration and calibration.
 
 Playing modes send a four-byte note value when it changes, over ESP-NOW or
 binary serial. Each string uses five bits starting at bit `2 + 5 * stringIndex`.
-The current loop ORs readings into the previous note value without clearing old
-fret bits, so note transitions and releases still need work. Wi-Fi startup also
-needs the network-interface and default event-loop initialization that the
-entry point currently lacks. The firmware is not yet a complete playable
+Each scan builds a fresh packet and writes the first matching fret index
+into each string’s field. An unmatched reading and table index 0 both encode
+zero. Direct serial uses player ID 0. For binary serial output, select LF
+stdout line endings in ESP-IDF so a payload byte of `0x0A` stays one byte.
+The [hub](https://github.com/LHoly08/band-hero-hub) fills them with the player
+ID when forwarding a wireless packet. Hub mode still needs network-interface
+and default event-loop initialization in the entry point. The firmware is not yet a complete playable
 controller.
 
 ## Source layout

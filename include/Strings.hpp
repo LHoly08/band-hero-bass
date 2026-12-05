@@ -61,6 +61,7 @@ public:
       return;
     }
 
+    contract_assert(m_it < Count);
     m_reads[m_it++] = std::saturating_cast<std::uint16_t>(adcRead);
     if (m_it >= Count) {
       m_it = 0;
@@ -71,7 +72,6 @@ public:
   inline void check(std::uint32_t &note) const noexcept {
 
     constexpr std::uint8_t shift = 2 + N * 5;
-    note &= ~(std::uint32_t{0x1F} << shift);
 
     for (auto [i, fretVal] : std::ranges::views::enumerate(m_fretValues) |
                                  std::ranges::views::as_const) {
@@ -109,7 +109,7 @@ String<PIN, N, Count>::String(
   ::gpio_config(&cfg);
 }
 
-template <std::uint8_t Count> inline auto StringsClass() {
+template <std::uint8_t Count> inline consteval auto StringsClass() {
   class Strings;
 
   consteval {

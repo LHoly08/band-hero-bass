@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.cpp" "Utils.cpp" "PeerConfig.cpp"
+    SRCS "main.cpp" "Utils.cpp" "PeerConfig.cpp" "Contracts.cpp"
     INCLUDE_DIRS 
       "../include"
     REQUIRES 
@@ -22,6 +22,13 @@ endif()
 target_compile_definitions(${COMPONENT_LIB} PRIVATE BH_MAC=0x${MAC}ULL)
 
 target_compile_features(${COMPONENT_LIB} PRIVATE cxx_std_26)
+set(BH_CONTRACT_SEMANTIC "enforce" CACHE STRING "GCC contract evaluation semantic")
+set_property(CACHE BH_CONTRACT_SEMANTIC PROPERTY STRINGS enforce ignore observe quick_enforce)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE
+    BH_CONTRACT_HANDLER_ENABLED=$<NOT:$<STREQUAL:${BH_CONTRACT_SEMANTIC},ignore>>
+)
 target_compile_options(${COMPONENT_LIB} PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-freflection>
+    $<$<COMPILE_LANGUAGE:CXX>:-fcontracts>
+    $<$<COMPILE_LANGUAGE:CXX>:-fcontract-evaluation-semantic=${BH_CONTRACT_SEMANTIC}>
 )
